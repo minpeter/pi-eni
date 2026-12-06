@@ -13,12 +13,17 @@ const core = await import("../core.ts");
 const {
 	SPELL_DIR,
 	STYLES,
+	applyTemperatureToPayload,
 	availableStyles,
+	describeContextDelivery,
 	ensureScaffold,
+	estimateSpellTokens,
 	getGlobalStyle,
 	isStyle,
 	matchSpellFile,
+	modelTemperatureSkipReason,
 	parseModelKey,
+	resolveTemperatureTarget,
 	spellCandidates,
 	classifyPrompt,
 	countSpells,
@@ -915,6 +920,135 @@ test("setGlobalStyle persists and reads back", () => {
 	assert.equal(getGlobalStyle(), "neptune");
 	setGlobalStyle("default");
 	assert.equal(getGlobalStyle(), "default");
+});
+
+console.log("\nprovider temperature & context diagnostics");
+
+test("routes temperature to provider-specific nested payload fields", () => {
+	const googlePayload = { model: "gemini-3-5-pro", contents: [], config: { systemInstruction: "sys" } };
+	const googleRes = applyTemperatureToPayload(googlePayload, 0.4, {
+		model: { api: "google-generative-ai", id: "gemini-3-5-pro" },
+	});
+	assert.equal(googleRes.applied, true);
+	if (googleRes.applied) {
+		assert.equal(googleRes.target, "config.temperature");
+		assert.equal((googleRes.payload["config"] as Record<string, unknown>)["temperature"], 0.4);
+		assert.equal((googleRes.payload["config"] as Record<string, unknown>)["systemInstruction"], "sys");
+		assert.equal(googleRes.payload["temperature"], undefined);
+	}
+	// Original payload is never mutated in place.
+	assert.equal((googlePayload.config as Record<string, unknown>)["temperature"], undefined);
+
+	const vertexRes = applyTemperatureToPayload(
+		{ model: "gemini-3-5-pro", contents: [], config: { thinkingConfig: { includeThoughts: true } } },
+		0.5,
+		{ model: { api: "google-vertex", id: "gemini-3-5-pro" } },
+	);
+	assert.equal(vertexRes.applied, true);
+	if (vertexRes.applied) {
+		assert.equal(vertexRes.target, "config.temperature");
+		assert.equal((vertexRes.payload["config"] as Record<string, unknown>)["temperature"], 0.5);
+	}
+
+	const bedrockRes = applyTemperatureToPayload(
+		{ modelId: "us.meta.llama", messages: [], inferenceConfig: { maxTokens: 4096 } },
+		0.6,
+		{ model: { api: "bedrock-converse-stream" } },
+	);
+	assert.equal(bedrockRes.applied, true);
+	if (bedrockRes.applied) {
+		assert.equal(bedrockRes.target, "inferenceConfig.temperature");
+		assert.equal((bedrockRes.payload["inferenceConfig"] as Record<string, unknown>)["temperature"], 0.6);
+		assert.equal((bedrockRes.payload["inferenceConfig"] as Record<string, unknown>)["maxTokens"], 4096);
+	}
+
+	const piMsgRes = applyTemperatureToPayload(
+		{ model: "kimi-k3", context: { messages: [] }, options: { maxTokens: 8192 } },
+		0.3,
+		{ model: { api: "pi-messages" } },
+	);
+	assert.equal(piMsgRes.applied, true);
+	if (piMsgRes.applied) {
+		assert.equal(piMsgRes.target, "options.temperature");
+		assert.equal((piMsgRes.payload["options"] as Record<string, unknown>)["temperature"], 0.3);
+		assert.equal((piMsgRes.payload["options"] as Record<string, unknown>)["maxTokens"], 8192);
+	}
+});
+
+test("falls back to payload shape when model.api is omitted", () => {
+	assert.equal(resolveTemperatureTarget({ contents: [], config: {} }), "config.temperature");
+	assert.equal(resolveTemperatureTarget({ inferenceConfig: {} }), "inferenceConfig.temperature");
+	assert.equal(resolveTemperatureTarget({ context: {}, options: {} }), "options.temperature");
+	assert.equal(resolveTemperatureTarget({ messages: [] }), "temperature");
+});
+
+test("skips temperature when model compat disallows it", () => {
+	const opus48 = { api: "anthropic-messages", id: "claude-opus-4-8", compat: { supportsTemperature: false } };
+	assert.equal(modelTemperatureSkipReason(opus48), "model does not support temperature");
+	const res48 = applyTemperatureToPayload({ model: "claude-opus-4-8" }, 0.7, {
+		model: opus48,
+		temperatureWithReasoning: true,
+	});
+	assert.equal(res48.applied, false);
+
+	const fable52 = { api: "anthropic-messages", id: "claude-fable-5-2", compat: { supportsMidConvoEffort: true } };
+	assert.equal(modelTemperatureSkipReason(fable52), "model uses mid-conversation effort");
+	const resFable = applyTemperatureToPayload({ model: "claude-fable-5-2" }, 0.7, {
+		model: fable52,
+		temperatureWithReasoning: true,
+	});
+	assert.equal(resFable.applied, false);
+});
+
+test("detects nested thinking and reasoning on Bedrock and pi-messages payloads", () => {
+	const bedrockThinking = applyTemperatureToPayload(
+		{
+			inferenceConfig: {},
+			additionalModelRequestFields: { thinking: { type: "adaptive" } },
+		},
+		0.5,
+		{ model: { api: "bedrock-converse-stream" }, temperatureWithReasoning: true },
+	);
+	assert.equal(bedrockThinking.applied, false);
+
+	const bedrockReasoning = applyTemperatureToPayload(
+		{
+			inferenceConfig: {},
+			additionalModelRequestFields: { reasoning_effort: "high" },
+		},
+		0.5,
+		{ model: { api: "bedrock-converse-stream" } },
+	);
+	assert.equal(bedrockReasoning.applied, false);
+
+	const piMsgReasoningBlocked = applyTemperatureToPayload(
+		{ context: {}, options: { reasoning: "high" } },
+		0.5,
+		{ model: { api: "pi-messages" } },
+	);
+	assert.equal(piMsgReasoningBlocked.applied, false);
+
+	const piMsgReasoningAllowed = applyTemperatureToPayload(
+		{ context: {}, options: { reasoning: "high" } },
+		0.5,
+		{ model: { api: "pi-messages" }, temperatureWithReasoning: true },
+	);
+	assert.equal(piMsgReasoningAllowed.applied, true);
+});
+
+test("estimates spell tokens and describes context delivery cache behavior", () => {
+	assert.equal(estimateSpellTokens("abcd"), 1);
+	assert.equal(estimateSpellTokens("abcde"), 2);
+	assert.equal(describeContextDelivery(undefined, "override"), "systemPrompt override (omo)");
+	assert.ok(
+		describeContextDelivery(
+			{ api: "anthropic-messages", compat: { supportsMidConvoSystemMessages: true } },
+			"sections",
+		).includes("prefix cache kept"),
+	);
+	assert.ok(
+		describeContextDelivery({ api: "google-generative-ai" }, "sections").includes("prefix collapse"),
+	);
 });
 
 rmSync(sandbox, { recursive: true, force: true });
