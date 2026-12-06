@@ -246,6 +246,41 @@ function check(name, cond, detail = "") {
       inspectGemini?.msg.includes("prefix collapse"),
     JSON.stringify(inspectGemini),
   );
+
+  // /eni inspect reports payload-dependent target when model.api is omitted, and warns when thinking pin blocks temperature.
+  notices.length = 0;
+  await commands.get("eni").handler("inspect", ctx("kimi-k3"));
+  const inspectUnknownApi = notices.at(-1);
+  check(
+    "/eni inspect reports payload-dependent target when model.api is absent",
+    inspectUnknownApi?.msg.includes("payload-dependent (detected at request time)"),
+    JSON.stringify(inspectUnknownApi),
+  );
+
+  writeFileSync(join(home, "tuning.json"), JSON.stringify({ claude: { temperature: 0.7, thinkingLevel: "high" } }));
+  const cOpus46 = ctx("claude-opus-4-6", { api: "anthropic-messages" });
+  handlers.get("before_agent_start").forEach((fn) =>
+    fn({ messageType: "user", prompt: "hi", systemPromptOptions: { sections: {} } }, cOpus46),
+  );
+  notices.length = 0;
+  await commands.get("eni").handler("inspect", cOpus46);
+  const inspectPinned = notices.at(-1);
+  check(
+    "/eni inspect warns when an active thinking pin blocks temperature",
+    inspectPinned?.level === "warning" && inspectPinned.msg.includes("skipped while thinking:high is active"),
+    JSON.stringify(inspectPinned),
+  );
+
+  await commands.get("eni").handler("off", cOpus46);
+  notices.length = 0;
+  await commands.get("eni").handler("inspect", cOpus46);
+  const inspectOff = notices.at(-1);
+  check(
+    "/eni inspect reports temperature as inactive when pi-eni is off",
+    inspectOff?.level === "info" && inspectOff.msg.includes("inactive: not injecting"),
+    JSON.stringify(inspectOff),
+  );
+  await commands.get("eni").handler("on", cOpus46);
 }
 
 // /eni-style reports tuning override honestly instead of claiming the global style took effect.

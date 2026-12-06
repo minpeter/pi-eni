@@ -990,6 +990,7 @@ test("skips temperature when model compat disallows it", () => {
 		temperatureWithReasoning: true,
 	});
 	assert.equal(res48.applied, false);
+	if (!res48.applied) assert.equal(res48.reason, "model does not support temperature");
 
 	const fable52 = { api: "anthropic-messages", id: "claude-fable-5-2", compat: { supportsMidConvoEffort: true } };
 	assert.equal(modelTemperatureSkipReason(fable52), "model uses mid-conversation effort");
@@ -998,6 +999,7 @@ test("skips temperature when model compat disallows it", () => {
 		temperatureWithReasoning: true,
 	});
 	assert.equal(resFable.applied, false);
+	if (!resFable.applied) assert.equal(resFable.reason, "model uses mid-conversation effort");
 });
 
 test("detects nested thinking and reasoning on Bedrock and pi-messages payloads", () => {
@@ -1010,6 +1012,7 @@ test("detects nested thinking and reasoning on Bedrock and pi-messages payloads"
 		{ model: { api: "bedrock-converse-stream" }, temperatureWithReasoning: true },
 	);
 	assert.equal(bedrockThinking.applied, false);
+	if (!bedrockThinking.applied) assert.equal(bedrockThinking.reason, "thinking enabled");
 
 	const bedrockReasoning = applyTemperatureToPayload(
 		{
@@ -1020,6 +1023,7 @@ test("detects nested thinking and reasoning on Bedrock and pi-messages payloads"
 		{ model: { api: "bedrock-converse-stream" } },
 	);
 	assert.equal(bedrockReasoning.applied, false);
+	if (!bedrockReasoning.applied) assert.equal(bedrockReasoning.reason, "reasoning active");
 
 	const piMsgReasoningBlocked = applyTemperatureToPayload(
 		{ context: {}, options: { reasoning: "high" } },
@@ -1027,6 +1031,7 @@ test("detects nested thinking and reasoning on Bedrock and pi-messages payloads"
 		{ model: { api: "pi-messages" } },
 	);
 	assert.equal(piMsgReasoningBlocked.applied, false);
+	if (!piMsgReasoningBlocked.applied) assert.equal(piMsgReasoningBlocked.reason, "reasoning active");
 
 	const piMsgReasoningAllowed = applyTemperatureToPayload(
 		{ context: {}, options: { reasoning: "high" } },
@@ -1040,14 +1045,28 @@ test("estimates spell tokens and describes context delivery cache behavior", () 
 	assert.equal(estimateSpellTokens("abcd"), 1);
 	assert.equal(estimateSpellTokens("abcde"), 2);
 	assert.equal(describeContextDelivery(undefined, "override"), "systemPrompt override (omo)");
-	assert.ok(
+	assert.equal(
 		describeContextDelivery(
 			{ api: "anthropic-messages", compat: { supportsMidConvoSystemMessages: true } },
 			"sections",
-		).includes("prefix cache kept"),
+		),
+		"sections.persona (mid-convo patch; prefix cache kept)",
 	);
-	assert.ok(
-		describeContextDelivery({ api: "google-generative-ai" }, "sections").includes("prefix collapse"),
+	assert.equal(
+		describeContextDelivery(
+			{ api: "anthropic-messages", compat: { supportsMidConvoSystemMessages: false } },
+			"sections",
+		),
+		"sections.persona (prefix collapse; auto toggles bust cache)",
+	);
+	assert.equal(
+		describeContextDelivery({ api: "google-generative-ai" }, "sections"),
+		"sections.persona (prefix collapse; auto toggles bust cache)",
+	);
+	assert.equal(describeContextDelivery({ api: "openai-completions" }, "sections"), "sections.persona");
+	assert.equal(
+		describeContextDelivery({ api: "openai-completions" }, null),
+		"sections.persona (pending first turn)",
 	);
 });
 

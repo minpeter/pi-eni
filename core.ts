@@ -1031,7 +1031,7 @@ export function applyTemperatureToPayload(
 	}
 }
 
-/** Conservative chars/4 token estimate matching pi-coding-agent's compaction heuristic. */
+/** Rough chars/4 token estimate (matches pi-coding-agent's heuristic; may undercount dense non-Latin text and code). */
 export function estimateSpellTokens(text: string): number {
 	return Math.ceil(text.length / 4);
 }

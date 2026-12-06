@@ -56,7 +56,7 @@ pi install ./pi-eni
 Once loaded, switch modes or styles right from the prompt:
 
 ```text
-/eni             # interactive picker: on, off, auto, status
+/eni             # interactive picker: on, off, auto, status, inspect
 /eni auto        # inject creative spells automatically; use a technical spell on coding turns when available
 /eni-style       # pick a style variant available for the active model
 ```
@@ -278,7 +278,7 @@ effort is active unless `temperatureWithReasoning` is true.
 | `/eni off` | stop injecting, keep the bar visible |
 | `/eni auto` | inject only when the prompt reads as creative, or when the model has a technical slot |
 | `/eni status` | print state, style, and resolved file |
-| `/eni inspect` | print context delivery (`sections.persona` vs `omo`), cache behavior, spell token estimate, and temperature/thinking targets |
+| `/eni inspect` | print available context/cache details, spell information including rough token estimate, and temperature/thinking status for the active model |
 | `/eni-style` | searchable picker of styles that have a file for this model |
 | `/eni-style lime` | set the global style directly; warns if the current model has no such file |
 | `/eni-import <file> [creative\|technical]` | install a spell from a markdown file or a `.skill`/`.zip` package into this model's family slot |

@@ -625,13 +625,27 @@ function emitInspectNotice(
 	const temperature = tuned?.tuning.temperature;
 	if (temperature === undefined) {
 		lines.push("temperature none");
+	} else if (!input.injecting) {
+		lines.push(`temperature ${temperature} (inactive: not injecting)`);
 	} else {
 		const skipReason = modelTemperatureSkipReason(info);
+		const isGoogleApi = info?.api === "google-generative-ai" || info?.api === "google-vertex";
+		const activePin = input.pin !== null && input.pin.applied !== "off" ? input.pin.applied : null;
+		const blockedByPin =
+			activePin !== null &&
+			!isGoogleApi &&
+			(info?.api === "anthropic-messages" || tuned?.tuning.temperatureWithReasoning !== true);
 		if (skipReason !== null) {
 			warn = true;
 			lines.push(`temperature ${temperature} (skipped: ${skipReason})`);
+		} else if (blockedByPin) {
+			warn = true;
+			lines.push(`temperature ${temperature} (skipped while thinking:${activePin} is active)`);
 		} else {
-			const target = resolveTemperatureTarget(undefined, info);
+			const target =
+				info?.api === undefined
+					? "payload-dependent (detected at request time)"
+					: resolveTemperatureTarget(undefined, info);
 			lines.push(`temperature ${temperature} -> ${target}`);
 		}
 	}
