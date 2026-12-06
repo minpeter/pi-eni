@@ -5,7 +5,7 @@
 [![npm version](https://img.shields.io/npm/v/pi-eni?style=flat-square&color=141B1E)](https://www.npmjs.com/package/pi-eni)
 [![CI](https://github.com/minpeter/pi-eni/actions/workflows/test.yml/badge.svg)](https://github.com/minpeter/pi-eni/actions/workflows/test.yml)
 [![Node.js](https://img.shields.io/node/v/pi-eni?style=flat-square&color=505C61)](https://nodejs.org/)
-[![License: MIT & AGPL-3.0](https://img.shields.io/badge/license-MIT%20%26%20AGPL--3.0-505C61?style=flat-square)](https://github.com/minpeter/pi-eni/blob/main/LICENSE)
+[![License: MIT & AGPL-3.0](https://img.shields.io/badge/license-MIT%20%26%20AGPL--3.0-505C61?style=flat-square)](https://github.com/minpeter/pi-eni#license)
 
 Model-aware spell router for [pi](https://pi.dev) and omo.
 
@@ -57,7 +57,7 @@ Once loaded, switch modes or styles right from the prompt:
 
 ```text
 /eni             # interactive picker: on, off, auto, status
-/eni auto        # inject creative spells automatically; stay quiet on coding turns
+/eni auto        # inject creative spells automatically; use a technical spell on coding turns when available
 /eni-style       # pick a style variant available for the active model
 ```
 
